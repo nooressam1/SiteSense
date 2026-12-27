@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email     String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  audits    Audit[]
+
+  @@map("account")
+}
+
+model Audit {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId        String?        @map("account_id") @db.Uuid
+  account          Account?       @relation(fields: [accountId], references: [id])
+  rootUrl          String         @map("root_url")
+  status           String         // queued | crawling | analyzing | explaining | completed | failed | cancelled
+  settings         Json           @default("{}")
+  scores           Json?
+  error            String?
+  keep             Boolean        @default(false)
+  expiresAt        DateTime?      @map("expires_at") @db.Timestamptz(6)
+  expiryNotifiedAt DateTime?      @map("expiry_notified_at") @db.Timestamptz(6)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt        DateTime?      @map("started_at") @db.Timestamptz(6)
+  finishedAt       DateTime?      @map("finished_at") @db.Timestamptz(6)
+
+  pages            AuditPage[]
+  findingGroups    FindingGroup[]
+  findings         AuditFinding[]
+
+  @@map("audit")
+}
+
+model AuditPage {
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auditId            String          @map("audit_id") @db.Uuid
+  audit              Audit           @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  url                String
+  redirectedTo       String?         @map("redirected_to")
+  depth              Int
+  inlinks            Int             @default(0)
+  templateKey        String?         @map("template_key")
+  httpStatus         Int?            @map("http_status")
+  contentType        String?         @map("content_type")
+  title              String?
+  status             String          // pending | done | failed | skipped
+  error              String?
+  screenshotKey      String?         @map("screenshot_key")
+  lighthouseSelected Boolean         @default(false) @map("lighthouse_selected")
+  selectionReason    String?         @map("selection_reason")
+  selectionScore     Int?            @map("selection_score")
+
+  lighthouseRuns     LighthouseRun[]
+  findings           AuditFinding[]
+
+  @@unique([auditId, url])
+  @@index([auditId])
+  @@map("audit_page")
+}
+
+model LighthouseRun {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auditPageId      String    @map("audit_page_id") @db.Uuid
+  auditPage        AuditPage @relation(fields: [auditPageId], references: [id], onDelete: Cascade)
+  formFactor       String    @default("mobile") @map("form_factor")
+  status           String    // done | failed
+  error            String?
+  performanceScore Int?      @map("performance_score")
+  lcpMs            Int?      @map("lcp_ms")
+  fcpMs            Int?      @map("fcp_ms")
+  tbtMs            Int?      @map("tbt_ms")
+  cls              Decimal?  @db.Decimal(6, 3)
+  speedIndexMs     Int?      @map("speed_index_ms")
+  durationMs       Int?      @map("duration_ms")
+  extra            Json?
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([auditPageId])
+  @@map("lighthouse_run")
+}
+
+model FindingGroup {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auditId         String         @map("audit_id") @db.Uuid
+  audit           Audit          @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  source          String
+  ruleId          String         @map("rule_id")
+  category        String         // accessibility | seo | performance | usability | design
+  severity        String         // critical | serious | moderate | minor
+  help            String?
+  helpUrl         String?        @map("help_url")
+  occurrenceCount Int            @map("occurrence_count")
+  pagesAffected   Int            @map("pages_affected")
+  priorityScore   Decimal?       @map("priority_score")
+  explanation     String?
+  suggestedFix    String?        @map("suggested_fix")
+  userImpact      String?        @map("user_impact")
+  llmModel        String?        @map("llm_model")
+
+  findings        AuditFinding[]
+
+  @@unique([auditId, source, ruleId])
+  @@map("finding_group")
+}
+
+model AuditFinding {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auditId     String        @map("audit_id") @db.Uuid
+  audit       Audit         @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  auditPageId String?       @map("audit_page_id") @db.Uuid
+  auditPage   AuditPage?    @relation(fields: [auditPageId], references: [id], onDelete: Cascade)
+  isSitewide  Boolean       @default(false) @map("is_sitewide")
+  groupId     String?       @map("group_id") @db.Uuid
+  group       FindingGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  source      String        // axe | seo | lighthouse | custom
+  ruleId      String        @map("rule_id")
+  category    String
+  severity    String
+  selector    String?
+  htmlSnippet String?       @map("html_snippet")
+  evidence    Json?
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([auditId, ruleId])
+  @@index([auditPageId])
+  @@map("audit_finding")
+}
