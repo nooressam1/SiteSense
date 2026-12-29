@@ -9,37 +9,45 @@ const AUDIT_TTL_MS = 24 * 60 * 60 * 1000;
 export class AuditLifecycleService {
   private readonly logger = new Logger(AuditLifecycleService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   createAudit(rootUrl: string) {
-    return this.prisma.audit.create({
-      data: {
-        rootUrl,
-        status: 'queued',
-        expiresAt: new Date(Date.now() + AUDIT_TTL_MS),
-      },
-    });
+    return this.prisma.withRetry(() =>
+      this.prisma.audit.create({
+        data: {
+          rootUrl,
+          status: 'queued',
+          expiresAt: new Date(Date.now() + AUDIT_TTL_MS),
+        },
+      }),
+    );
   }
 
   async markCrawling(auditId: string) {
-    await this.prisma.audit.update({
-      where: { id: auditId },
-      data: { status: 'crawling', startedAt: new Date() },
-    });
+    await this.prisma.withRetry(() =>
+      this.prisma.audit.update({
+        where: { id: auditId },
+        data: { status: 'crawling', startedAt: new Date() },
+      }),
+    );
   }
 
   async markExplaining(auditId: string) {
-    await this.prisma.audit.update({
-      where: { id: auditId },
-      data: { status: 'explaining' },
-    });
+    await this.prisma.withRetry(() =>
+      this.prisma.audit.update({
+        where: { id: auditId },
+        data: { status: 'explaining' },
+      }),
+    );
   }
 
   async markAuditFailed(auditId: string, error: string) {
-    await this.prisma.audit.update({
-      where: { id: auditId },
-      data: { status: 'failed', error, finishedAt: new Date() },
-    });
+    await this.prisma.withRetry(() =>
+      this.prisma.audit.update({
+        where: { id: auditId },
+        data: { status: 'failed', error, finishedAt: new Date() },
+      }),
+    );
   }
 
   /** Runs every 24 hours and deletes expired audits (cascading to pages, findings, and Lighthouse runs). */

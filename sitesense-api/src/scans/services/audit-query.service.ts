@@ -7,22 +7,26 @@ export class AuditQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
   findById(auditId: string) {
-    return this.prisma.audit.findUnique({
-      where: { id: auditId },
-      include: {
-        pages: { include: { lighthouseRuns: true } },
-        findingGroups: {
-          orderBy: [{ priorityScore: 'desc' }, { occurrenceCount: 'desc' }],
-          include: { findings: true },
+    return this.prisma.withRetry(() =>
+      this.prisma.audit.findUnique({
+        where: { id: auditId },
+        include: {
+          pages: { include: { lighthouseRuns: true } },
+          findingGroups: {
+            orderBy: [{ priorityScore: 'desc' }, { occurrenceCount: 'desc' }],
+            include: { findings: true },
+          },
         },
-      },
-    });
+      }),
+    );
   }
 
   list() {
-    return this.prisma.audit.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    });
+    return this.prisma.withRetry(() =>
+      this.prisma.audit.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    );
   }
 }
